@@ -37,7 +37,7 @@
     }
  
     let rawTranscript = '';
-    let trackLanguage = 'manual';
+    let trackLanguage = 'id';
  
     const cleanedManual = String(manualTranscript || '').trim();
     if (cleanedManual.length > 0) {
@@ -48,56 +48,105 @@
         return res.status(400).json({ error: 'ID Video YouTube tidak valid.' });
       }
  
-      const watchRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
+      // 1. Ambil daftar captionTracks lewat YouTube Innertube Player API (Android client)
+      let tracks = null;
+      const playerRes = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
-        }
+          'Content-Type': 'application/json',
+          'User-Agent': 'com.google.android.youtube/19.29.37 (Linux; U; Android 14; en_US) gzip'
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'ANDROID',
+              clientVersion: '19.29.37',
+              androidSdkVersion: 34,
+              hl: 'id',
+              gl: 'ID'
+            }
+          },
+          videoId
+        })
       });
-      const html = await watchRes.text();
  
-      const match = html.match(/"captionTracks":(\[.*?\])/);
-      if (!match) {
+      if (playerRes.ok) {
+        const playerJson = await playerRes.json();
+        tracks = playerJson?.captions?.playerCaptionsTracklistRenderer?.captionTracks || null;
+      }
+ 
+      // 2. Fallback: coba ambil dari halaman watch jika Innertube kosong
+      if (!tracks || tracks.length === 0) {
+        const watchRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
+          }
+        });
+        const html = await watchRes.text();
+        const match = html.match(/"captionTracks":(\[.*?\])/);
+        if (match) {
+          tracks = JSON.parse(match[1]);
+        }
+      }
+ 
+      if (!tracks || tracks.length === 0) {
         return res.status(404).json({
-          error: 'Subtitle/CC otomatis tidak tersedia atau diblokir YouTube pada server ini. Silakan tempel teks transkrip secara manual pada kolom di bawah.'
+          error: 'Video ini tidak memiliki subtitle/CC atau akses subtitle dibatasi YouTube untuk server ini.'
         });
       }
  
-      const tracks = JSON.parse(match[1]);
       const track =
         tracks.find((t) => t.languageCode === 'id') ||
         tracks.find((t) => t.languageCode?.startsWith('id')) ||
+        tracks.find((t) => t.languageCode?.startsWith('ar')) ||
         tracks[0];
  
       if (!track?.baseUrl) {
-        return res.status(404).json({
-          error: 'Track subtitle tidak ditemukan. Silakan tempel teks transkrip secara manual pada kolom di bawah.'
-        });
+        return res.status(404).json({ error: 'Track subtitle tidak ditemukan.' });
       }
  
-      const subRes = await fetch(`${track.baseUrl}&fmt=json3`);
-      const subJson = await subRes.json();
+      const subUrl = track.baseUrl.includes('fmt=') ? track.baseUrl : `${track.baseUrl}&fmt=json3`;
+      const subRes = await fetch(subUrl);
+      const subText = await subRes.text();
  
       const lines = [];
-      for (const ev of subJson.events || []) {
-        if (!ev.segs) continue;
-        const sec = (ev.tStartMs || 0) / 1000;
-        if (sec < startSec || sec > endSec) continue;
+      if (subText.trim().startsWith('{')) {
+        const subJson = JSON.parse(subText);
+        for (const ev of subJson.events || []) {
+          if (!ev.segs) continue;
+          const sec = (ev.tStartMs || 0) / 1000;
+          if (sec < startSec || sec > endSec) continue;
  
-        const text = ev.segs
-          .map((s) => s.utf8 || '')
-          .join('')
-          .replace(/\s+/g, ' ')
-          .trim();
+          const text = ev.segs
+            .map((s) => s.utf8 || '')
+            .join('')
+            .replace(/\s+/g, ' ')
+            .trim();
  
-        if (text) {
-          lines.push(`[${formatMMSS(sec)}] ${text}`);
+          if (text) lines.push(`[${formatMMSS(sec)}] ${text}`);
+        }
+      } else {
+        // Parsing jika format XML <text start="..." dur="...">
+        const regex = /<text start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g;
+        let m;
+        while ((m = regex.exec(subText)) !== null) {
+          const sec = parseFloat(m[1]) || 0;
+          if (sec < startSec || sec > endSec) continue;
+          const clean = m[2]
+            .replace(/<[^>]+>/g, '')
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (clean) lines.push(`[${formatMMSS(sec)}] ${clean}`);
         }
       }
  
       if (lines.length === 0) {
         return res.status(400).json({
-          error: 'Tidak ada teks subtitle pada rentang menit tersebut. Coba perlebar rentang waktunya.'
+          error: 'Tidak ada teks subtitle pada rentang menit tersebut.'
         });
       }
  
@@ -121,7 +170,7 @@ Ubah transkrip kajian berikut menjadi artikel kajian yang terstruktur rapi (memi
 ${modeInstruction}
  
 ATURAN VERIFIKASI DALIL & TIMESTAMP (WAJIB):
-- Setiap kali dalam artikel muncul kutipan ayat Al-Qur'an, hadits, atau perkataan ulama yang dibacakan ustadz, sertakan penanda waktu kemunculannya di video dengan format persis: [[MM:SS]] (contoh: [[14:34]]). Jika teks tidak memiliki penanda menit, perkirakan menit secara wajar atau gunakan [[00:00]].
+- Setiap kali dalam artikel muncul kutipan ayat Al-Qur'an, hadits, atau perkataan ulama yang dibacakan ustadz, sertakan penanda waktu kemunculannya di video dengan format persis: [[MM:SS]] (contoh: [[14:34]]). Jika teks tidak memiliki penanda menit, gunakan [[00:00]].
 - Kembalikan HANYA JSON murni (tanpa blok markdown \`\`\`json) dengan struktur persis berikut:
 {
   "title": "Judul Artikel Kajian",
