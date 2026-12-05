@@ -202,15 +202,15 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     </div>
   </section>
  
-  <!-- SECTION TRANSKRIP AI -->
+  <!-- SECTION TRANSKRIP AI & GENERATOR KHUTBAH -->
   <section id="transcribeSection" class="hidden space-y-6">
     <div class="rounded-3xl bg-navydeep px-5 py-6 text-white shadow-lg sm:px-8">
       <p class="mb-2 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-slate-100">
-        <span class="h-2 w-2 rounded-full bg-[#d9bd69]"></span> Penyusun Artikel &amp; Verifikasi Dalil
+        <span class="h-2 w-2 rounded-full bg-[#d9bd69]"></span> Penyusun Artikel &amp; Naskah Khutbah Sunnah
       </p>
-      <h2 class="text-xl font-bold leading-tight sm:text-3xl">Ubah Transkrip Kajian Menjadi Artikel Terstruktur</h2>
+      <h2 class="text-xl font-bold leading-tight sm:text-3xl">Ubah Link Kajian Menjadi Artikel atau Khutbah Jumat</h2>
       <p class="mt-1.5 text-xs sm:text-sm text-slate-200 max-w-2xl">
-        Tempelkan teks transkrip/subtitle kajian dan masukkan link YouTube (opsional untuk pemutar mini dalil), lalu pilih mode penyuntingan.
+        Cukup tempel link video YouTube—transkrip ditarik otomatis, lalu bisa disusun menjadi artikel kajian atau naskah Khutbah Pertama &amp; Kedua sesuai tema pilihan antum.
       </p>
     </div>
  
@@ -218,7 +218,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       <form id="transcribeForm" class="space-y-4">
         <div>
           <label for="ytUrlInput" class="block text-xs font-bold text-slate-700 mb-1">
-            Link Video YouTube (Untuk Pemutar Mini Dalil / Ambil Subtitle)
+            Link Video YouTube (Sumber Transkrip Otomatis &amp; Pemutar Mini Dalil)
           </label>
           <input
             id="ytUrlInput"
@@ -228,25 +228,79 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
           />
         </div>
  
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="outputTypeSelect" class="block text-xs font-bold text-slate-700 mb-1">
+              Jenis Keluaran
+            </label>
+            <select id="outputTypeSelect" class="focus-ring w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-800 outline-none">
+              <option value="article" selected>Artikel Kajian Ilmiah</option>
+             <option value="khutbah">Naskah Khutbah Jumat (Durasi Custom)</option>
+            </select>
+          </div>
+ 
           <div>
             <label for="editModeSelect" class="block text-xs font-bold text-slate-700 mb-1">
-              Mode Penyuntingan
+              Gaya Bahasa
             </label>
             <select id="editModeSelect" class="focus-ring w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-800 outline-none">
-              <option value="penyesuaian" selected>Dengan penyesuaian (Rapi + Teks Arab Dalil)</option>
-              <option value="apa_adanya">Apa adanya (Sesuai Gaya Tutur Asli)</option>
+              <option value="penyesuaian" selected>Rapi &amp; Lengkap Dalil Arab</option>
+              <option value="apa_adanya">Apa Adanya (Gaya Tutur Lugas)</option>
             </select>
           </div>
  
           <div>
             <label for="timeModeSelect" class="block text-xs font-bold text-slate-700 mb-1">
-              Cakupan Durasi (Jika Ambil Subtitle)
+              Cakupan Durasi Video
             </label>
             <select id="timeModeSelect" class="focus-ring w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-800 outline-none">
               <option value="full" selected>Seluruh video</option>
               <option value="range">Pilih rentang menit tertentu</option>
             </select>
+          </div>
+        </div>
+ 
+        <!-- Pengaturan Khusus Naskah Khutbah -->
+        <div id="khutbahOptionsBox" class="hidden space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+          <div class="text-xs font-bold text-navydeep">🕌 Pengaturan Khutbah Pertama &amp; Kedua (Sumber Link + Tema Pilihan + Khutbah Sunnah)</div>
+          <div>
+            <label for="customThemeInput" class="block text-xs font-bold text-slate-700 mb-1">
+              Tema / Fokus Tambahan yang Ingin Dimasukkan
+            </label>
+            <input
+              id="customThemeInput"
+              type="text"
+              placeholder="Contoh: Disiplin shalat &amp; adab santri, menjaga lisan, atau taubat dan istiqamah..."
+              class="focus-ring w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="khutbah1MinInput" class="block text-xs font-bold text-slate-700 mb-1">
+                Durasi Khutbah Pertama (Menit)
+              </label>
+              <input
+                id="khutbah1MinInput"
+                type="number"
+                min="3"
+                max="30"
+                value="10"
+                class="focus-ring w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
+              />
+            </div>
+            <div>
+              <label for="khutbah2MinInput" class="block text-xs font-bold text-slate-700 mb-1">
+                Durasi Khutbah Kedua (Menit)
+              </label>
+              <input
+                id="khutbah2MinInput"
+                type="number"
+                min="2"
+                max="15"
+                value="5"
+                class="focus-ring w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
+              />
+            </div>
           </div>
         </div>
  
@@ -267,19 +321,19 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
  
         <div>
           <label for="manualTranscriptInput" class="block text-xs font-bold text-slate-700 mb-1">
-            Tempel Teks Transkrip Manual
+            Tempel Teks Transkrip Manual (Kosongkan Jika Pakai Link YouTube Otomatis)
           </label>
           <textarea
             id="manualTranscriptInput"
-            rows="6"
-            placeholder="Tempelkan teks transkrip/subtitle kajian di sini..."
-            class="focus-ring w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 outline-none"
+            rows="4"
+            placeholder="Kosongkan jika menggunakan link YouTube otomatis. Hanya isi jika ingin menempelkan teks manual..."
+            class="focus-ring w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 outline-none"
           ></textarea>
         </div>
  
         <div class="flex flex-wrap items-center gap-3 pt-1">
           <button id="transcribeSubmitBtn" type="submit" class="focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-navydeep px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#091b2c]">
-            ✨ Ubah Subtitle Menjadi Artikel
+            ✨ Proses Sekarang
           </button>
           <span id="transcribeStatusText" class="text-xs text-slate-500"></span>
         </div>
@@ -293,7 +347,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <span id="articleSourceBadge" class="rounded-full bg-navysoft px-2.5 py-0.5 text-xs font-semibold text-navydeep">Sumber Teks</span>
           <button id="copyArticleBtn" type="button" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-            📋 Salin Artikel
+            📋 Salin Teks
           </button>
         </div>
         <h3 id="generatedArticleTitle" class="text-xl sm:text-2xl font-bold text-navydeep mb-2"></h3>
@@ -318,7 +372,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
             </iframe>
           </div>
           <p class="text-[11px] text-slate-500">
-            Klik penanda menit pada artikel atau daftar dalil untuk melompat ke bagian video tersebut.
+            Klik penanda menit pada naskah atau daftar dalil untuk melompat ke bagian video tersebut.
           </p>
         </div>
  
@@ -833,6 +887,14 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     });
   }
  
+  $('outputTypeSelect').addEventListener('change', () => {
+    const isKhutbah = $('outputTypeSelect').value === 'khutbah';
+    $('khutbahOptionsBox').classList.toggle('hidden', !isKhutbah);
+    $('transcribeSubmitBtn').textContent = isKhutbah
+      ? '🕌 Buat Khutbah Pertama & Kedua'
+      : '✨ Proses Sekarang';
+  });
+ 
   $('timeModeSelect').addEventListener('change', () => {
     $('timeRangeBox').classList.toggle('hidden', $('timeModeSelect').value !== 'range');
   });
@@ -864,7 +926,9 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
  
     currentDalilVideoId = extractedId || '';
     subBtn.disabled = true;
-    statusTxt.textContent = 'Sedang memproses transkrip dan menyusun artikel...';
+    statusTxt.textContent = $('outputTypeSelect').value === 'khutbah'
+      ? 'Sedang menyusun Khutbah Pertama & Kedua dari sumber video, tema, dan khutbah Sunnah...'
+      : 'Sedang memproses transkrip dan menyusun artikel...';
  
     try {
       const resp = await fetch('/api/transcribe', {
@@ -874,6 +938,10 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
           videoId: currentDalilVideoId,
           manualTranscript: manualText,
           mode: $('editModeSelect').value,
+          outputType: $('outputTypeSelect').value,
+          customTheme: $('customThemeInput').value,
+          khutbah1Minutes: $('khutbah1MinInput').value,
+          khutbah2Minutes: $('khutbah2MinInput').value,
           timeMode: $('timeModeSelect').value,
           startTime: $('startTimeInput').value,
           endTime: $('endTimeInput').value
@@ -881,10 +949,10 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       });
  
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'Gagal memproses artikel.');
+      if (!resp.ok) throw new Error(data.error || 'Gagal memproses permintaan.');
  
       $('articleSourceBadge').textContent = `Sumber: ${data.trackLanguage || 'id'}`;
-      $('generatedArticleTitle').textContent = data.title || 'Artikel Kajian';
+      $('generatedArticleTitle').textContent = data.title || 'Hasil Kajian';
       $('generatedArticleSummary').textContent = data.summary || '';
       $('generatedArticleBody').innerHTML = formatDalilTimestamps(data.articleHtml || '');
  
@@ -936,7 +1004,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     const t = $('generatedArticleTitle').innerText;
     const b = $('generatedArticleBody').innerText;
     navigator.clipboard.writeText(`${t}\n\n${b}`).then(() => {
-      alert('Artikel berhasil disalin.');
+      alert('Naskah berhasil disalin.');
     });
   });
  
