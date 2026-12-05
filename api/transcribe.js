@@ -1,0 +1,164 @@
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+ 
+  if (req.method === 'OPTIONS') return res.status(200).end();
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Gunakan POST' });
+ 
+  const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+  if (!GEMINI_API_KEY) {
+    return res.status(500).json({ error: 'GEMINI_API_KEY belum dipasang di Vercel.' });
+  }
+ 
+  try {
+    const { videoId, mode, timeMode, startTime, endTime } = req.body || {};
+    if (!videoId) {
+      return res.status(400).json({ error: 'ID Video YouTube tidak valid.' });
+    }
+ 
+    const toSeconds = (str) => {
+      if (!str) return 0;
+      const parts = String(str).trim().split(':').map(Number);
+      if (parts.some(isNaN)) return 0;
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return parts[0] || 0;
+    };
+ 
+    const formatMMSS = (sec) => {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    };
+ 
+    const startSec = timeMode === 'range' ? toSeconds(startTime) : 0;
+    const endSec = timeMode === 'range' ? toSeconds(endTime) : Infinity;
+ 
+    if (timeMode === 'range' && endSec <= startSec) {
+      return res.status(400).json({ error: 'Menit selesai harus lebih besar dari menit mulai.' });
+    }
+ 
+    const watchRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
+      }
+    });
+    const html = await watchRes.text();
+ 
+    const match = html.match(/"captionTracks":(\[.*?\])/);
+    if (!match) {
+      return res.status(404).json({
+        error: 'Subtitle/CC otomatis tidak tersedia atau dinonaktifkan pada video ini.'
+      });
+    }
+ 
+    const tracks = JSON.parse(match[1]);
+    const track =
+      tracks.find((t) => t.languageCode === 'id') ||
+      tracks.find((t) => t.languageCode?.startsWith('id')) ||
+      tracks[0];
+ 
+    if (!track?.baseUrl) {
+      return res.status(404).json({ error: 'Track subtitle tidak ditemukan.' });
+    }
+ 
+    const subRes = await fetch(`${track.baseUrl}&fmt=json3`);
+    const subJson = await subRes.json();
+ 
+    const lines = [];
+    for (const ev of subJson.events || []) {
+      if (!ev.segs) continue;
+      const sec = (ev.tStartMs || 0) / 1000;
+      if (sec < startSec || sec > endSec) continue;
+ 
+      const text = ev.segs
+        .map((s) => s.utf8 || '')
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim();
+ 
+      if (text) {
+        lines.push(`[${formatMMSS(sec)}] ${text}`);
+      }
+    }
+ 
+    if (lines.length === 0) {
+      return res.status(400).json({
+        error: 'Tidak ada teks subtitle pada rentang menit tersebut. Coba perlebar rentang waktunya.'
+      });
+    }
+ 
+    const rawTranscript = lines.join('\n').slice(0, 45000);
+ 
+    const modeInstruction =
+      mode === 'apa_adanya'
+        ? `MODE "APA ADANYA":
+- Pertahankan gaya bahasa, diksi, sapaan, dan alur penyampaian asli sang ustadz.
+- Rapikan hanya tanda baca, huruf kapital, dan pembagian paragraf/subjudul agar nyaman dibaca tanpa mengubah gaya tutur pembicara.`
+        : `MODE "DENGAN PENYESUAIAN":
+- Ubah kalimat lisan/tidak baku menjadi bahasa Indonesia tulis yang baku, mengalir, dan rapi sesuai kaidah KBBI.
+- Buang kata-kata berulang, gumaman (seperti "ee", "nah", "apa namanya"), atau pengulangan kalimat lisan yang tidak perlu tanpa mengurangi makna ilmiah.
+- Lengkapi kutipan ayat Al-Qur'an atau hadits yang dibacakan ustadz dengan teks Arab berharakat lengkap serta keterangan rujukan (Nama Surah & Nomor Ayat, atau Perawi & Nomor Hadits).`;
+ 
+    const prompt = `Kamu adalah penyunting transkrip kajian Islam ilmiah berbahasa Indonesia.
+Ubah transkrip subtitle kajian berikut (lengkap dengan penanda waktu [MM:SS]) menjadi artikel kajian yang terstruktur rapi (memiliki Judul Artikel, Pendahuluan singkat, Subjudul pembahasan, Poin-poin penting, dan Kesimpulan).
+ 
+${modeInstruction}
+ 
+ATURAN VERIFIKASI DALIL & TIMESTAMP (WAJIB):
+- Setiap kali dalam artikel muncul kutipan ayat Al-Qur'an, hadits, atau perkataan ulama yang dibacakan ustadz, sertakan penanda waktu kemunculannya di video dengan format persis: [[MM:SS]] (contoh: [[14:34]]).
+- Kembalikan HANYA JSON murni (tanpa blok markdown \`\`\`json) dengan struktur persis berikut:
+{
+  "title": "Judul Artikel Kajian",
+  "summary": "Ringkasan singkat isi pembahasan 2-3 kalimat",
+  "articleHtml": "<p>Isi artikel lengkap dalam HTML bersih menggunakan tag <h3>, <p>, <ul>, <li>, <strong>, dan untuk teks Arab gunakan <div dir='rtl' class='arabic-box'>...</div> serta sisipkan tombol/penanda waktu [[MM:SS]] tepat di sebelah keterangan dalil</p>",
+  "dalils": [
+    {
+      "timestamp": "14:34",
+      "seconds": 874,
+      "reference": "QS. Al-Baqarah: 267",
+      "arabic": "يَا أَيُّهَا الَّذِينَ آمَنُوا أَنْفِقُوا مِنْ طَيِّبَاتِ مَا كَسَبْتُمْ...",
+      "note": "Konteks pembahasan dalil pada menit tersebut"
+    }
+  ]
+}
+ 
+TRANSKRIP SUBTITLE:
+${rawTranscript}`;
+ 
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: mode === 'apa_adanya' ? 0.2 : 0.3,
+            responseMimeType: 'application/json'
+          }
+        })
+      }
+    );
+ 
+    const geminiData = await geminiRes.json();
+    if (!geminiRes.ok) {
+      return res.status(geminiRes.status).json({
+        error: geminiData.error?.message || 'Gagal memproses artikel di Gemini API.'
+      });
+    }
+ 
+    const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const parsed = JSON.parse(rawText);
+ 
+    return res.status(200).json({
+      videoId,
+      trackLanguage: track.languageCode,
+      ...parsed
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Terjadi kesalahan pada server transkrip.' });
+  }
+}
