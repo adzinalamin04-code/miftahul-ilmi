@@ -12,7 +12,18 @@
   }
  
   try {
-    const { videoId, manualTranscript, mode, timeMode, startTime, endTime } = req.body || {};
+    const {
+      videoId,
+      manualTranscript,
+      mode,
+      outputType,
+      customTheme,
+      khutbah1Minutes,
+      khutbah2Minutes,
+      timeMode,
+      startTime,
+      endTime
+    } = req.body || {};
  
     const toSeconds = (str) => {
       if (!str) return 0;
@@ -92,18 +103,76 @@
       rawTranscript = lines.join('\n').slice(0, 45000);
     }
  
-    const modeInstruction =
-      mode === 'apa_adanya'
-        ? `MODE "APA ADANYA":
+    const k1Min = Math.max(2, Math.min(60, Number(khutbah1Minutes) || 10));
+const k2Min = Math.max(2, Math.min(60, Number(khutbah2Minutes) || 5));
+    const k1Words = k1Min * 125;
+    const k2Words = k2Min * 125;
+    const cleanedTheme = String(customTheme || '').trim();
+ 
+    let prompt = '';
+ 
+    if (outputType === 'khutbah') {
+      const styleRule =
+        mode === 'apa_adanya'
+          ? 'Gunakan gaya penyampaian lisan khutbah yang lugas, hangat, dan langsung menyentuh hati jamaah tanpa bertele-tele.'
+          : 'Gunakan bahasa Indonesia khutbah yang fasih, runtut, berwibawa, dan mudah diikuti jamaah.';
+ 
+      prompt = `Kamu adalah penyusun naskah khutbah Jumat berbasis manhaj Ahlus Sunnah wal Jama'ah (Salaf).
+Susunlah naskah khutbah Jumat lengkap yang memadukan:
+1. Pokok pembahasan dan faedah dari TRANSKRIP SUMBER di bawah ini.
+2. Tema/fokus tambahan dari khatib: ${cleanedTheme ? `"${cleanedTheme}"` : '(Sesuaikan dengan tema utama transkrip sumber)'}.
+3. Dalil Al-Qur'an, hadits shahih, dan faedah ulama/manhaj Sunnah yang relevan dan selaras dengan tema tersebut.
+ 
+${styleRule}
+ 
+STRUKTUR & DURASI WAJIB:
+- **Khutbah Pertama** (target durasi sekitar ${k1Min} menit, sekitar ${k1Words} kata):
+  * Pembukaan khutbah (hamdalah, syahadat, shalawat, dan wasiat takwa).
+  * Uraian utama yang memadukan isi transkrip video dan fokus tema "${cleanedTheme || 'materi utama'}", diperkuat ayat/hadits/faedah Sunnah.
+  * Penutup khutbah pertama dan duduk sejenak di antara dua khutbah.
+- **Khutbah Kedua** (target durasi sekitar ${k2Min} menit, sekitar ${k2Words} kata):
+  * Pembukaan khutbah kedua (hamdalah & shalawat).
+  * Penguatan/aplikasi praktis/peringatan penutup bertema Sunnah dan "${cleanedTheme || 'materi utama'}".
+  * Doa untuk kaum muslimin dan penutup khutbah.
+ 
+ATURAN VERIFIKASI DALIL & TIMESTAMP (WAJIB):
+- Setiap kali mengutip ayat Al-Qur'an, hadits, atau poin rujukan yang tercantum dalam transkrip, sertakan penanda waktu kemunculannya di video dengan format persis: [[MM:SS]] (contoh: [[14:34]]). Jika rujukan berasal dari pengayaan khutbah Sunnah di luar menit spesifik transkrip, sertakan rujukan kitab/perawi/surah dengan jelas.
+- Kembalikan HANYA JSON murni (tanpa blok markdown \`\`\`json) dengan struktur persis berikut:
+{
+  "title": "Judul Khutbah Jumat",
+  "summary": "Ringkasan singkat isi khutbah pertama & kedua (2-3 kalimat)",
+  "articleHtml": "<h3>Khutbah Pertama (${k1Min} Menit)</h3>...<h3>Khutbah Kedua (${k2Min} Menit)</h3>...",
+  "dalils": [
+    {
+      "timestamp": "14:34",
+      "seconds": 874,
+      "reference": "QS. Al-Baqarah: 267 / HR. Bukhari",
+      "arabic": "نص عربي مشكول",
+      "note": "Kaitan dalil dengan khutbah atau menit video"
+    }
+  ]
+}
+ 
+TRANSKRIP SUMBER:
+${rawTranscript}`;
+    } else {
+      const modeInstruction =
+        mode === 'apa_adanya'
+          ? `MODE "APA ADANYA":
 - Pertahankan gaya bahasa, diksi, sapaan, dan alur penyampaian asli sang ustadz.
 - Rapikan hanya tanda baca, huruf kapital, dan pembagian paragraf/subjudul agar nyaman dibaca tanpa mengubah gaya tutur pembicara.`
-        : `MODE "DENGAN PENYESUAIAN":
+          : `MODE "DENGAN PENYESUAIAN":
 - Ubah kalimat lisan/tidak baku menjadi bahasa Indonesia tulis yang baku, mengalir, dan rapi sesuai kaidah KBBI.
 - Buang kata-kata berulang, gumaman (seperti "ee", "nah", "apa namanya"), atau pengulangan kalimat lisan yang tidak perlu tanpa mengurangi makna ilmiah.
 - Lengkapi kutipan ayat Al-Qur'an atau hadits yang dibacakan ustadz dengan teks Arab berharakat lengkap serta keterangan rujukan (Nama Surah & Nomor Ayat, atau Perawi & Nomor Hadits).`;
  
-    const prompt = `Kamu adalah penyunting transkrip kajian Islam ilmiah berbahasa Indonesia.
+      const themeNote = cleanedTheme
+        ? `\nFOKUS TEMA TAMBAHAN: Tekankan dan soroti aspek "${cleanedTheme}" dalam struktur pembahasan.`
+        : '';
+ 
+      prompt = `Kamu adalah penyunting transkrip kajian Islam ilmiah berbahasa Indonesia.
 Ubah transkrip kajian berikut menjadi artikel kajian yang terstruktur rapi (memiliki Judul Artikel, Pendahuluan singkat, Subjudul pembahasan, Poin-poin penting, dan Kesimpulan).
+${themeNote}
  
 ${modeInstruction}
  
@@ -127,6 +196,7 @@ ATURAN VERIFIKASI DALIL & TIMESTAMP (WAJIB):
  
 TRANSKRIP:
 ${rawTranscript}`;
+    }
  
     const geminiRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
@@ -136,7 +206,7 @@ ${rawTranscript}`;
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: mode === 'apa_adanya' ? 0.2 : 0.3,
+            temperature: mode === 'apa_adanya' ? 0.2 : 0.35,
             responseMimeType: 'application/json'
           }
         })
@@ -146,7 +216,7 @@ ${rawTranscript}`;
     const geminiData = await geminiRes.json();
     if (!geminiRes.ok) {
       return res.status(geminiRes.status).json({
-        error: geminiData.error?.message || 'Gagal memproses artikel di Gemini API.'
+        error: geminiData.error?.message || 'Gagal memproses di Gemini API.'
       });
     }
  
