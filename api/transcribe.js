@@ -104,9 +104,9 @@
     }
  
     const k1Min = Math.max(2, Math.min(60, Number(khutbah1Minutes) || 10));
-const k2Min = Math.max(2, Math.min(60, Number(khutbah2Minutes) || 5));
-    const k1Words = k1Min * 125;
-    const k2Words = k2Min * 125;
+    const k2Min = Math.max(2, Math.min(60, Number(khutbah2Minutes) || 5));
+    const k1Words = k1Min * 130;
+    const k2Words = k2Min * 130;
     const cleanedTheme = String(customTheme || '').trim();
  
     let prompt = '';
@@ -118,19 +118,19 @@ const k2Min = Math.max(2, Math.min(60, Number(khutbah2Minutes) || 5));
           : 'Gunakan bahasa Indonesia khutbah yang fasih, runtut, berwibawa, dan mudah diikuti jamaah.';
  
       prompt = `Kamu adalah penyusun naskah khutbah Jumat berbasis manhaj Ahlus Sunnah wal Jama'ah (Salaf).
-Susunlah naskah khutbah Jumat lengkap yang memadukan:
+Susunlah naskah khutbah Jumat yang PANJANG, RINCI, dan TUNTAS sesuai durasi yang diminta dengan memadukan:
 1. Pokok pembahasan dan faedah dari TRANSKRIP SUMBER di bawah ini.
 2. Tema/fokus tambahan dari khatib: ${cleanedTheme ? `"${cleanedTheme}"` : '(Sesuaikan dengan tema utama transkrip sumber)'}.
 3. Dalil Al-Qur'an, hadits shahih, dan faedah ulama/manhaj Sunnah yang relevan dan selaras dengan tema tersebut.
  
 ${styleRule}
  
-STRUKTUR & DURASI WAJIB:
-- **Khutbah Pertama** (target durasi sekitar ${k1Min} menit, sekitar ${k1Words} kata):
+TARGET PANJANG & STRUKTUR WAJIB (JANGAN DIRINGKAS TERLALU PENDEK):
+- **Khutbah Pertama** (target durasi ${k1Min} menit, tulis uraian yang panjang sekitar ${k1Words} kata dengan beberapa sub-pembahasan, contoh nyata, dan dalil pendukung):
   * Pembukaan khutbah (hamdalah, syahadat, shalawat, dan wasiat takwa).
   * Uraian utama yang memadukan isi transkrip video dan fokus tema "${cleanedTheme || 'materi utama'}", diperkuat ayat/hadits/faedah Sunnah.
   * Penutup khutbah pertama dan duduk sejenak di antara dua khutbah.
-- **Khutbah Kedua** (target durasi sekitar ${k2Min} menit, sekitar ${k2Words} kata):
+- **Khutbah Kedua** (target durasi ${k2Min} menit, tulis uraian yang cukup panjang sekitar ${k2Words} kata):
   * Pembukaan khutbah kedua (hamdalah & shalawat).
   * Penguatan/aplikasi praktis/peringatan penutup bertema Sunnah dan "${cleanedTheme || 'materi utama'}".
   * Doa untuk kaum muslimin dan penutup khutbah.
@@ -171,7 +171,7 @@ ${rawTranscript}`;
         : '';
  
       prompt = `Kamu adalah penyunting transkrip kajian Islam ilmiah berbahasa Indonesia.
-Ubah transkrip kajian berikut menjadi artikel kajian yang terstruktur rapi (memiliki Judul Artikel, Pendahuluan singkat, Subjudul pembahasan, Poin-poin penting, dan Kesimpulan).
+Ubah transkrip kajian berikut menjadi artikel kajian yang terstruktur rapi dan lengkap (memiliki Judul Artikel, Pendahuluan singkat, Subjudul pembahasan, Poin-poin penting, dan Kesimpulan).
 ${themeNote}
  
 ${modeInstruction}
@@ -198,25 +198,38 @@ TRANSKRIP:
 ${rawTranscript}`;
     }
  
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: mode === 'apa_adanya' ? 0.2 : 0.35,
-            responseMimeType: 'application/json'
-          }
-        })
-      }
-    );
+    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+    let geminiRes = null;
+    let geminiData = null;
  
-    const geminiData = await geminiRes.json();
-    if (!geminiRes.ok) {
-      return res.status(geminiRes.status).json({
-        error: geminiData.error?.message || 'Gagal memproses di Gemini API.'
+    for (const modelName of modelsToTry) {
+      geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: mode === 'apa_adanya' ? 0.25 : 0.35,
+              maxOutputTokens: 8192,
+              responseMimeType: 'application/json'
+            }
+          })
+        }
+      );
+ 
+      geminiData = await geminiRes.json();
+      if (geminiRes.ok) break;
+ 
+      if (geminiRes.status !== 503 && geminiRes.status !== 429) {
+        break;
+      }
+    }
+ 
+    if (!geminiRes || !geminiRes.ok) {
+      return res.status(geminiRes?.status || 500).json({
+        error: geminiData?.error?.message || 'Gagal memproses di Gemini API.'
       });
     }
  
