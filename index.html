@@ -1001,11 +1001,38 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
   });
  
   $('copyArticleBtn').addEventListener('click', () => {
-    const t = $('generatedArticleTitle').innerText;
-    const b = $('generatedArticleBody').innerText;
-    navigator.clipboard.writeText(`${t}\n\n${b}`).then(() => {
-      alert('Naskah berhasil disalin.');
+    const title = $('generatedArticleTitle').innerText.trim();
+    const summary = $('generatedArticleSummary').innerText.trim();
+    const bodyEl = $('generatedArticleBody').cloneNode(true);
+
+    // Hapus badge/tombol timestamp agar tidak ikut ter-copy ke WhatsApp
+    bodyEl.querySelectorAll('.ts-pill').forEach((el) => el.remove());
+
+    const blocks = [];
+    bodyEl.querySelectorAll('h3, p, li, .arabic-box').forEach((el) => {
+      const txt = el.innerText.trim();
+      if (!txt) return;
+      if (el.tagName === 'H3') {
+        blocks.push(`\n*${txt}*`);
+      } else if (el.tagName === 'LI') {
+        blocks.push(`• ${txt}`);
+      } else {
+        blocks.push(txt);
+      }
     });
+
+    const formattedForWa = [
+      `*${title}*`,
+      summary ? `\n${summary}` : '',
+      blocks.join('\n\n')
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    navigator.clipboard.writeText(formattedForWa).then(() => {
+      alert('Naskah rapi tanpa timestamp sudah disalin untuk WhatsApp.');
+    });
+  });
   });
  
   async function searchYouTube() {
