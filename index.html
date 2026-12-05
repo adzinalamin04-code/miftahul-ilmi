@@ -108,7 +108,7 @@
         </span>
         <h2 class="text-2xl font-bold text-slate-900 mb-2">Selamat Datang di Miftahul Ilmi</h2>
         <p class="text-slate-600 leading-relaxed mb-4">
-          Halaman ini disiapkan untuk merapikan catatan kajian dan mengubah video kajian YouTube yang memiliki <em>subtitle/CC</em> menjadi artikel terstruktur lengkap dengan pengecekan menit munculnya dalil.
+          Halaman ini disiapkan untuk merapikan catatan kajian dan mengubah transkrip video kajian menjadi artikel terstruktur lengkap dengan pengecekan menit munculnya dalil.
         </p>
         <button
           onclick="switchTab('transkrip')"
@@ -138,9 +138,9 @@
     <section id="section-transkrip" class="hidden space-y-6">
       <!-- Form Input -->
       <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
-        <h2 class="text-lg font-bold text-slate-900 mb-1">Ubah Subtitle Video YouTube Menjadi Artikel Kajian</h2>
+        <h2 class="text-lg font-bold text-slate-900 mb-1">Ubah Video Kajian Menjadi Artikel</h2>
         <p class="text-xs sm:text-sm text-slate-500 mb-4">
-          Pastikan video YouTube memiliki <em>subtitle/CC</em> (otomatis atau manual) agar teks dapat diambil.
+          Masukkan link YouTube untuk pemutar video. Jika subtitle otomatis tidak terbaca dari server, tempelkan teks transkrip pada kotak manual di bawah.
         </p>
  
         <form id="transcribe-form" onsubmit="handleTranscribe(event)" class="space-y-4">
@@ -151,7 +151,6 @@
             <input
               id="yt-url"
               type="text"
-              required
               placeholder="Contoh: https://www.youtube.com/watch?v=xxxxxxxxxxx atau https://youtu.be/xxxxxxxxxxx"
               class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
@@ -174,7 +173,7 @@
             <!-- Rentang Waktu -->
             <div>
               <label for="time-mode" class="block text-sm font-semibold text-slate-700 mb-1">
-                Cakupan Durasi
+                Cakupan Durasi (Jika Ambil Subtitle)
               </label>
               <select
                 id="time-mode"
@@ -212,6 +211,19 @@
             </div>
           </div>
  
+          <!-- Kolom Transkrip Manual (Cadangan jika YouTube memblokir ambil subtitle) -->
+          <div>
+            <label for="manual-transcript" class="block text-sm font-semibold text-slate-700 mb-1">
+              Tempel Teks Transkrip Manual (Opsional / Jika Subtitle Otomatis Gagal Diambil)
+            </label>
+            <textarea
+              id="manual-transcript"
+              rows="5"
+              placeholder="Tempelkan teks transkrip/subtitle kajian di sini jika ingin diproses langsung tanpa mengambil subtitle otomatis dari YouTube..."
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+            ></textarea>
+          </div>
+ 
           <div class="flex flex-wrap items-center gap-3 pt-1">
             <button
               id="submit-btn"
@@ -233,7 +245,7 @@
         <article class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <span id="badge-lang" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-              Subtitle Terdeteksi
+              Sumber Teks Terdeteksi
             </span>
             <button
               onclick="copyArticle()"
@@ -323,6 +335,7 @@
  
     function extractVideoId(url) {
       const cleaned = (url || '').trim();
+      if (!cleaned) return '';
       const patterns = [
         /(?:youtube\.com\/watch\?v=|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtu\.be\/)([A-Za-z0-9_-]{11})/,
         /^([A-Za-z0-9_-]{11})$/
@@ -371,10 +384,17 @@
       errorBox.textContent = '';
  
       const urlInput = document.getElementById('yt-url').value;
-      const videoId = extractVideoId(urlInput);
+      const manualTranscript = document.getElementById('manual-transcript').value;
+      const extracted = extractVideoId(urlInput);
  
-      if (!videoId) {
-        errorBox.textContent = 'Link YouTube tidak dikenali. Pastikan link berasal dari video YouTube yang valid.';
+      if (extracted === null) {
+        errorBox.textContent = 'Link YouTube tidak dikenali. Kosongkan jika belum ada atau masukkan link video YouTube yang valid.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+ 
+      if (!extracted && !manualTranscript.trim()) {
+        errorBox.textContent = 'Masukkan Link Video YouTube atau tempelkan teks transkrip manual terlebih dahulu.';
         errorBox.classList.remove('hidden');
         return;
       }
@@ -384,15 +404,22 @@
       const startTime = document.getElementById('start-time').value;
       const endTime = document.getElementById('end-time').value;
  
-      currentVideoId = videoId;
+      currentVideoId = extracted || '';
       submitBtn.disabled = true;
-      statusText.textContent = 'Sedang mengambil subtitle dan menyusun artikel dengan AI...';
+      statusText.textContent = 'Sedang memproses teks dan menyusun artikel dengan AI...';
  
       try {
         const res = await fetch('/api/transcribe', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ videoId, mode, timeMode, startTime, endTime })
+          body: JSON.stringify({
+            videoId: currentVideoId,
+            manualTranscript,
+            mode,
+            timeMode,
+            startTime,
+            endTime
+          })
         });
  
         const data = await res.json();
@@ -400,14 +427,19 @@
           throw new Error(data.error || 'Gagal memproses permintaan.');
         }
  
-        document.getElementById('badge-lang').textContent = `Bahasa Subtitle: ${data.trackLanguage || 'id'}`;
+        document.getElementById('badge-lang').textContent = `Sumber: ${data.trackLanguage || 'id'}`;
         document.getElementById('article-title').textContent = data.title || 'Artikel Kajian';
         document.getElementById('article-summary').textContent = data.summary || '';
         document.getElementById('article-body').innerHTML = formatTimestampsInHtml(data.articleHtml || '');
  
-        const startSec = timeMode === 'range' ? parseTimestampToSeconds(startTime) : 0;
-        document.getElementById('yt-player').src = `https://www.youtube.com/embed/${videoId}?start=${startSec}`;
-        document.getElementById('active-ts-label').textContent = timeMode === 'range' && startTime ? startTime : '00:00';
+        if (currentVideoId) {
+          const startSec = timeMode === 'range' ? parseTimestampToSeconds(startTime) : 0;
+          document.getElementById('yt-player').src = `https://www.youtube.com/embed/${currentVideoId}?start=${startSec}`;
+          document.getElementById('active-ts-label').textContent = timeMode === 'range' && startTime ? startTime : '00:00';
+        } else {
+          document.getElementById('yt-player').src = '';
+          document.getElementById('active-ts-label').textContent = 'Tanpa Video';
+        }
  
         const dalilList = document.getElementById('dalil-list');
         dalilList.innerHTML = '';
