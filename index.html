@@ -372,7 +372,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
             </iframe>
           </div>
           <p class="text-[11px] text-slate-500">
-            Klik penanda menit pada naskah atau daftar dalil untuk melompat ke bagian video tersebut.
+            Klik penanda menit pada artikel atau daftar dalil untuk melompat ke bagian video tersebut.
           </p>
         </div>
  
@@ -866,7 +866,8 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
  
   function parseTsSeconds(ts) {
     if (!ts) return 0;
-    const parts = String(ts).trim().split(':').map(Number);
+    const startPart = String(ts).split('-')[0].trim();
+    const parts = startPart.split(':').map(Number);
     if (parts.some(isNaN)) return 0;
     if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
     if (parts.length === 2) return parts[0] * 60 + parts[1];
@@ -880,11 +881,19 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     if (labelText) $('activeTimestampLabel').textContent = labelText;
   };
  
-  function formatDalilTimestamps(htmlStr) {
-    return String(htmlStr || '').replace(/\[\[(\d{1,2}:\d{2}(?::\d{2})?)\]\]/g, (_, ts) => {
-      const sec = parseTsSeconds(ts);
-      return '<button type="button" onclick="seekDalilVideo(' + sec + ', \'' + ts + '\')" class="ts-pill" title="Putar video pada menit ' + ts + '">⏱ ' + ts + '</button>';
-    });
+  function formatDalilTimestamps(htmlStr, isKhutbahMode = false) {
+    const raw = String(htmlStr || '');
+    if (isKhutbahMode) {
+      return raw.replace(/\[\[(\d{1,2}:\d{2}(?::\d{2})?(?:\s*-\s*\d{1,2}:\d{2}(?::\d{2})?)?)\]\]/g, '');
+    }
+    return raw.replace(
+      /\[\[(\d{1,2}:\d{2}(?::\d{2})?(?:\s*-\s*\d{1,2}:\d{2}(?::\d{2})?)?)\]\]/g,
+      (_, ts) => {
+        const cleanTs = ts.replace(/\s+/g, '');
+        const sec = parseTsSeconds(cleanTs);
+        return '<button type="button" onclick="seekDalilVideo(' + sec + ', \'' + cleanTs + '\')" class="ts-pill" title="Putar video pada menit ' + cleanTs + '">⏱ ' + cleanTs + '</button>';
+      }
+    );
   }
  
   $('outputTypeSelect').addEventListener('change', () => {
@@ -924,9 +933,10 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       return;
     }
  
+    const isKhutbahMode = $('outputTypeSelect').value === 'khutbah';
     currentDalilVideoId = extractedId || '';
     subBtn.disabled = true;
-    statusTxt.textContent = $('outputTypeSelect').value === 'khutbah'
+    statusTxt.textContent = isKhutbahMode
       ? 'Sedang menyusun Khutbah Pertama & Kedua dari sumber video, tema, dan khutbah Sunnah...'
       : 'Sedang memproses transkrip dan menyusun artikel...';
  
@@ -954,7 +964,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       $('articleSourceBadge').textContent = 'Sumber: ' + (data.trackLanguage || 'id');
       $('generatedArticleTitle').textContent = data.title || 'Hasil Kajian';
       $('generatedArticleSummary').textContent = data.summary || '';
-      $('generatedArticleBody').innerHTML = formatDalilTimestamps(data.articleHtml || '');
+      $('generatedArticleBody').innerHTML = formatDalilTimestamps(data.articleHtml || '', isKhutbahMode);
  
       if (currentDalilVideoId) {
         const startSec = $('timeModeSelect').value === 'range' ? parseTsSeconds($('startTimeInput').value) : 0;
@@ -974,7 +984,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       } else {
         dalils.forEach((item) => {
           const sec = typeof item.seconds === 'number' ? item.seconds : parseTsSeconds(item.timestamp);
-          const tsLabel = item.timestamp || '00:00';
+          const tsLabel = String(item.timestamp || '00:00').replace(/\s+/g, '');
           const card = document.createElement('div');
           card.className = 'rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5';
           card.innerHTML = `
@@ -1009,7 +1019,9 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
  
     const blocks = [];
     bodyEl.querySelectorAll('h3, p, li, .arabic-box').forEach((el) => {
-      const txt = el.innerText.trim();
+      const txt = el.innerText
+        .replace(/\[\[\d{1,2}:\d{2}(?::\d{2})?(?:\s*-\s*\d{1,2}:\d{2}(?::\d{2})?)?\]\]/g, '')
+        .trim();
       if (!txt) return;
       if (el.tagName === 'H3') {
         blocks.push('\n*' + txt + '*');
