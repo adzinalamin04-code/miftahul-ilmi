@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -198,11 +198,12 @@ TRANSKRIP:
 ${rawTranscript}`;
     }
  
-    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+    const modelName = 'gemini-3.5-flash-lite';
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let geminiRes = null;
     let geminiData = null;
  
-    for (const modelName of modelsToTry) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       geminiRes = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`,
         {
@@ -222,15 +223,19 @@ ${rawTranscript}`;
       geminiData = await geminiRes.json();
       if (geminiRes.ok) break;
  
-      if (geminiRes.status !== 503 && geminiRes.status !== 429) {
-        break;
+      if ((geminiRes.status === 503 || geminiRes.status === 429) && attempt < 3) {
+        await sleep(900 * attempt);
+        continue;
       }
+      break;
     }
  
     if (!geminiRes || !geminiRes.ok) {
-      return res.status(geminiRes?.status || 500).json({
-        error: geminiData?.error?.message || 'Gagal memproses di Gemini API.'
-      });
+      const msg =
+        geminiRes?.status === 503 || geminiRes?.status === 429
+          ? 'Server Gemini sedang padat (high demand). Silakan tunggu sebentar lalu klik proses lagi.'
+          : geminiData?.error?.message || 'Gagal memproses di Gemini API.';
+      return res.status(geminiRes?.status || 500).json({ error: msg });
     }
  
     const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
