@@ -210,7 +210,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       </p>
       <h2 class="text-xl font-bold leading-tight sm:text-3xl">Ubah Link Kajian Menjadi Artikel atau Khutbah Jumat</h2>
       <p class="mt-1.5 text-xs sm:text-sm text-slate-200 max-w-2xl">
-        Cukup tempel link video YouTube—transkrip ditarik otomatis, lalu bisa disusun menjadi artikel kajian atau naskah Khutbah Pertama &amp; Kedua sesuai tema pilihan antum.
+        Cukup tempel link video YouTube—transkrip ditarik otomatis, lalu bisa disusun menjadi artikel kajian atau naskah Khutbah Pertama &amp; Kedua sesuai durasi dan tema pilihan antum.
       </p>
     </div>
  
@@ -235,7 +235,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
             </label>
             <select id="outputTypeSelect" class="focus-ring w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-800 outline-none">
               <option value="article" selected>Artikel Kajian Ilmiah</option>
-             <option value="khutbah">Naskah Khutbah Jumat (Durasi Custom)</option>
+              <option value="khutbah">Naskah Khutbah Jumat (Durasi Custom)</option>
             </select>
           </div>
  
@@ -282,8 +282,8 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
               <input
                 id="khutbah1MinInput"
                 type="number"
-                min="3"
-                max="30"
+                min="2"
+                max="60"
                 value="10"
                 class="focus-ring w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
               />
@@ -296,7 +296,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
                 id="khutbah2MinInput"
                 type="number"
                 min="2"
-                max="15"
+                max="60"
                 value="5"
                 class="focus-ring w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none"
               />
@@ -347,7 +347,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <span id="articleSourceBadge" class="rounded-full bg-navysoft px-2.5 py-0.5 text-xs font-semibold text-navydeep">Sumber Teks</span>
           <button id="copyArticleBtn" type="button" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-            📋 Salin Teks
+            📋 Salin untuk WA
           </button>
         </div>
         <h3 id="generatedArticleTitle" class="text-xl sm:text-2xl font-bold text-navydeep mb-2"></h3>
@@ -876,14 +876,14 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
   window.seekDalilVideo = (seconds, labelText = '') => {
     if (!currentDalilVideoId) return;
     const sec = Math.max(0, Math.floor(Number(seconds) || 0));
-    $('dalilYtPlayer').src = `https://www.youtube.com/embed/${currentDalilVideoId}?start=${sec}&autoplay=1`;
+    $('dalilYtPlayer').src = 'https://www.youtube.com/embed/' + currentDalilVideoId + '?start=' + sec + '&autoplay=1';
     if (labelText) $('activeTimestampLabel').textContent = labelText;
   };
  
   function formatDalilTimestamps(htmlStr) {
     return String(htmlStr || '').replace(/\[\[(\d{1,2}:\d{2}(?::\d{2})?)\]\]/g, (_, ts) => {
       const sec = parseTsSeconds(ts);
-      return `<button type="button" onclick="seekDalilVideo(${sec}, '${ts}')" class="ts-pill" title="Putar video pada menit ${ts}">⏱ ${ts}</button>`;
+      return '<button type="button" onclick="seekDalilVideo(' + sec + ', \'' + ts + '\')" class="ts-pill" title="Putar video pada menit ' + ts + '">⏱ ' + ts + '</button>';
     });
   }
  
@@ -951,14 +951,14 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || 'Gagal memproses permintaan.');
  
-      $('articleSourceBadge').textContent = `Sumber: ${data.trackLanguage || 'id'}`;
+      $('articleSourceBadge').textContent = 'Sumber: ' + (data.trackLanguage || 'id');
       $('generatedArticleTitle').textContent = data.title || 'Hasil Kajian';
       $('generatedArticleSummary').textContent = data.summary || '';
       $('generatedArticleBody').innerHTML = formatDalilTimestamps(data.articleHtml || '');
  
       if (currentDalilVideoId) {
         const startSec = $('timeModeSelect').value === 'range' ? parseTsSeconds($('startTimeInput').value) : 0;
-        $('dalilYtPlayer').src = `https://www.youtube.com/embed/${currentDalilVideoId}?start=${startSec}`;
+        $('dalilYtPlayer').src = 'https://www.youtube.com/embed/' + currentDalilVideoId + '?start=' + startSec;
         $('activeTimestampLabel').textContent = $('timeModeSelect').value === 'range' && $('startTimeInput').value ? $('startTimeInput').value : '00:00';
       } else {
         $('dalilYtPlayer').src = '';
@@ -970,7 +970,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       const dalils = Array.isArray(data.dalils) ? data.dalils : [];
  
       if (dalils.length === 0) {
-        dalilContainer.innerHTML = `<p class="text-xs text-slate-500">Tidak ada daftar dalil khusus yang terdeteksi.</p>`;
+        dalilContainer.innerHTML = '<p class="text-xs text-slate-500">Tidak ada daftar dalil khusus yang terdeteksi.</p>';
       } else {
         dalils.forEach((item) => {
           const sec = typeof item.seconds === 'number' ? item.seconds : parseTsSeconds(item.timestamp);
@@ -1000,13 +1000,13 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     }
   });
  
- $('copyArticleBtn').addEventListener('click', () => {
+  $('copyArticleBtn').addEventListener('click', () => {
     const title = $('generatedArticleTitle').innerText.trim();
     const summary = $('generatedArticleSummary').innerText.trim();
     const bodyEl = $('generatedArticleBody').cloneNode(true);
-
+ 
     bodyEl.querySelectorAll('.ts-pill').forEach((el) => el.remove());
-
+ 
     const blocks = [];
     bodyEl.querySelectorAll('h3, p, li, .arabic-box').forEach((el) => {
       const txt = el.innerText.trim();
@@ -1019,7 +1019,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
         blocks.push(txt);
       }
     });
-
+ 
     const formattedForWa = [
       '*' + title + '*',
       summary ? '\n' + summary : '',
@@ -1027,25 +1027,10 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     ]
       .filter(Boolean)
       .join('\n');
-
+ 
     navigator.clipboard.writeText(formattedForWa).then(() => {
       alert('Naskah rapi tanpa timestamp sudah disalin untuk WhatsApp.');
     });
-  });
-    });
-
-    const formattedForWa = [
-      `*${title}*`,
-      summary ? `\n${summary}` : '',
-      blocks.join('\n\n')
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    navigator.clipboard.writeText(formattedForWa).then(() => {
-      alert('Naskah rapi tanpa timestamp sudah disalin untuk WhatsApp.');
-    });
-  });
   });
  
   async function searchYouTube() {
