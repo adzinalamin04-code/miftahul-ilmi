@@ -48,110 +48,48 @@
         return res.status(400).json({ error: 'ID Video YouTube tidak valid.' });
       }
  
-      // 1. Ambil daftar captionTracks lewat YouTube Innertube Player API (Android client)
-      let tracks = null;
-      const playerRes = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'com.google.android.youtube/19.29.37 (Linux; U; Android 14; en_US) gzip'
-        },
-        body: JSON.stringify({
-          context: {
-            client: {
-              clientName: 'ANDROID',
-              clientVersion: '19.29.37',
-              androidSdkVersion: 34,
-              hl: 'id',
-              gl: 'ID'
-            }
-          },
-          videoId
-        })
-      });
- 
-      if (playerRes.ok) {
-        const playerJson = await playerRes.json();
-        tracks = playerJson?.captions?.playerCaptionsTracklistRenderer?.captionTracks || null;
+      const SUPADATA_API_KEY = process.env.SUPADATA_API_KEY;
+      if (!SUPADATA_API_KEY) {
+        return res.status(400).json({
+          error: 'SUPADATA_API_KEY belum dipasang di Vercel untuk ambil subtitle otomatis.'
+        });
       }
  
-      // 2. Fallback: coba ambil dari halaman watch jika Innertube kosong
-      if (!tracks || tracks.length === 0) {
-        const watchRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
+      const ytUrl = encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`);
+      const supaRes = await fetch(
+        `https://api.supadata.ai/v1/youtube/transcript?url=${ytUrl}&text=false`,
+        {
           headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
+            'x-api-key': SUPADATA_API_KEY
           }
-        });
-        const html = await watchRes.text();
-        const match = html.match(/"captionTracks":(\[.*?\])/);
-        if (match) {
-          tracks = JSON.parse(match[1]);
         }
-      }
+      );
  
-      if (!tracks || tracks.length === 0) {
-        return res.status(404).json({
-          error: 'Video ini tidak memiliki subtitle/CC atau akses subtitle dibatasi YouTube untuk server ini.'
+      const supaData = await supaRes.json();
+      if (!supaRes.ok) {
+        return res.status(supaRes.status).json({
+          error: supaData?.message || 'Gagal mengambil transkrip dari Supadata.'
         });
       }
  
-      const track =
-        tracks.find((t) => t.languageCode === 'id') ||
-        tracks.find((t) => t.languageCode?.startsWith('id')) ||
-        tracks.find((t) => t.languageCode?.startsWith('ar')) ||
-        tracks[0];
- 
-      if (!track?.baseUrl) {
-        return res.status(404).json({ error: 'Track subtitle tidak ditemukan.' });
-      }
- 
-      const subUrl = track.baseUrl.includes('fmt=') ? track.baseUrl : `${track.baseUrl}&fmt=json3`;
-      const subRes = await fetch(subUrl);
-      const subText = await subRes.text();
- 
+      trackLanguage = supaData?.lang || 'id';
+      const chunks = Array.isArray(supaData?.content) ? supaData.content : [];
       const lines = [];
-      if (subText.trim().startsWith('{')) {
-        const subJson = JSON.parse(subText);
-        for (const ev of subJson.events || []) {
-          if (!ev.segs) continue;
-          const sec = (ev.tStartMs || 0) / 1000;
-          if (sec < startSec || sec > endSec) continue;
  
-          const text = ev.segs
-            .map((s) => s.utf8 || '')
-            .join('')
-            .replace(/\s+/g, ' ')
-            .trim();
- 
-          if (text) lines.push(`[${formatMMSS(sec)}] ${text}`);
-        }
-      } else {
-        // Parsing jika format XML <text start="..." dur="...">
-        const regex = /<text start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g;
-        let m;
-        while ((m = regex.exec(subText)) !== null) {
-          const sec = parseFloat(m[1]) || 0;
-          if (sec < startSec || sec > endSec) continue;
-          const clean = m[2]
-            .replace(/<[^>]+>/g, '')
-            .replace(/&amp;/g, '&')
-            .replace(/&quot;/g, '"')
-            .replace(/&#39;/g, "'")
-            .replace(/\s+/g, ' ')
-            .trim();
-          if (clean) lines.push(`[${formatMMSS(sec)}] ${clean}`);
-        }
+      for (const item of chunks) {
+        const sec = typeof item.offset === 'number' ? item.offset / 1000 : 0;
+        if (sec < startSec || sec > endSec) continue;
+        const txt = String(item.text || '').replace(/\s+/g, ' ').trim();
+        if (txt) lines.push(`[${formatMMSS(sec)}] ${txt}`);
       }
  
       if (lines.length === 0) {
         return res.status(400).json({
-          error: 'Tidak ada teks subtitle pada rentang menit tersebut.'
+          error: 'Tidak ada teks transkrip pada rentang menit tersebut atau video tidak memiliki transkrip.'
         });
       }
  
       rawTranscript = lines.join('\n').slice(0, 45000);
-      trackLanguage = track.languageCode || 'id';
     }
  
     const modeInstruction =
