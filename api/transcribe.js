@@ -1,4 +1,4 @@
- export default async function handler(req, res) {
+export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -135,8 +135,8 @@ TARGET PANJANG & STRUKTUR WAJIB (JANGAN DIRINGKAS TERLALU PENDEK):
   * Penguatan/aplikasi praktis/peringatan penutup bertema Sunnah dan "${cleanedTheme || 'materi utama'}".
   * Doa untuk kaum muslimin dan penutup khutbah.
  
-ATURAN VERIFIKASI DALIL & TIMESTAMP (WAJIB):
-- Setiap kali mengutip ayat Al-Qur'an, hadits, atau poin rujukan yang tercantum dalam transkrip, sertakan penanda waktu kemunculannya di video dengan format persis: [[MM:SS]] (contoh: [[14:34]]). Jika rujukan berasal dari pengayaan khutbah Sunnah di luar menit spesifik transkrip, sertakan rujukan kitab/perawi/surah dengan jelas.
+ATURAN PENULISAN NASKAH KHUTBAH:
+- Jangan menuliskan tanda [[MM:SS]] di tengah kalimat naskah khutbah; sertakan saja rujukan ayat/hadits/kitab dengan jelas dan sertakan daftar rujukan/menit pada array "dalils".
 - Kembalikan HANYA JSON murni (tanpa blok markdown \`\`\`json) dengan struktur persis berikut:
 {
   "title": "Judul Khutbah Jumat",
@@ -198,7 +198,7 @@ TRANSKRIP:
 ${rawTranscript}`;
     }
  
-    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
     let geminiRes = null;
     let geminiData = null;
  
