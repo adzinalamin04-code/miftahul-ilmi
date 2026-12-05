@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -12,10 +12,7 @@ export default async function handler(req, res) {
   }
  
   try {
-    const { videoId, mode, timeMode, startTime, endTime } = req.body || {};
-    if (!videoId) {
-      return res.status(400).json({ error: 'ID Video YouTube tidak valid.' });
-    }
+    const { videoId, manualTranscript, mode, timeMode, startTime, endTime } = req.body || {};
  
     const toSeconds = (str) => {
       if (!str) return 0;
@@ -39,58 +36,74 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Menit selesai harus lebih besar dari menit mulai.' });
     }
  
-    const watchRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
+    let rawTranscript = '';
+    let trackLanguage = 'manual';
+ 
+    const cleanedManual = String(manualTranscript || '').trim();
+    if (cleanedManual.length > 0) {
+      rawTranscript = cleanedManual.slice(0, 45000);
+      trackLanguage = 'teks manual';
+    } else {
+      if (!videoId) {
+        return res.status(400).json({ error: 'ID Video YouTube tidak valid.' });
       }
-    });
-    const html = await watchRes.text();
  
-    const match = html.match(/"captionTracks":(\[.*?\])/);
-    if (!match) {
-      return res.status(404).json({
-        error: 'Subtitle/CC otomatis tidak tersedia atau dinonaktifkan pada video ini.'
+      const watchRes = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
+        }
       });
-    }
+      const html = await watchRes.text();
  
-    const tracks = JSON.parse(match[1]);
-    const track =
-      tracks.find((t) => t.languageCode === 'id') ||
-      tracks.find((t) => t.languageCode?.startsWith('id')) ||
-      tracks[0];
- 
-    if (!track?.baseUrl) {
-      return res.status(404).json({ error: 'Track subtitle tidak ditemukan.' });
-    }
- 
-    const subRes = await fetch(`${track.baseUrl}&fmt=json3`);
-    const subJson = await subRes.json();
- 
-    const lines = [];
-    for (const ev of subJson.events || []) {
-      if (!ev.segs) continue;
-      const sec = (ev.tStartMs || 0) / 1000;
-      if (sec < startSec || sec > endSec) continue;
- 
-      const text = ev.segs
-        .map((s) => s.utf8 || '')
-        .join('')
-        .replace(/\s+/g, ' ')
-        .trim();
- 
-      if (text) {
-        lines.push(`[${formatMMSS(sec)}] ${text}`);
+      const match = html.match(/"captionTracks":(\[.*?\])/);
+      if (!match) {
+        return res.status(404).json({
+          error: 'Subtitle/CC otomatis tidak tersedia atau diblokir YouTube pada server ini. Silakan tempel teks transkrip secara manual pada kolom di bawah.'
+        });
       }
-    }
  
-    if (lines.length === 0) {
-      return res.status(400).json({
-        error: 'Tidak ada teks subtitle pada rentang menit tersebut. Coba perlebar rentang waktunya.'
-      });
-    }
+      const tracks = JSON.parse(match[1]);
+      const track =
+        tracks.find((t) => t.languageCode === 'id') ||
+        tracks.find((t) => t.languageCode?.startsWith('id')) ||
+        tracks[0];
  
-    const rawTranscript = lines.join('\n').slice(0, 45000);
+      if (!track?.baseUrl) {
+        return res.status(404).json({
+          error: 'Track subtitle tidak ditemukan. Silakan tempel teks transkrip secara manual pada kolom di bawah.'
+        });
+      }
+ 
+      const subRes = await fetch(`${track.baseUrl}&fmt=json3`);
+      const subJson = await subRes.json();
+ 
+      const lines = [];
+      for (const ev of subJson.events || []) {
+        if (!ev.segs) continue;
+        const sec = (ev.tStartMs || 0) / 1000;
+        if (sec < startSec || sec > endSec) continue;
+ 
+        const text = ev.segs
+          .map((s) => s.utf8 || '')
+          .join('')
+          .replace(/\s+/g, ' ')
+          .trim();
+ 
+        if (text) {
+          lines.push(`[${formatMMSS(sec)}] ${text}`);
+        }
+      }
+ 
+      if (lines.length === 0) {
+        return res.status(400).json({
+          error: 'Tidak ada teks subtitle pada rentang menit tersebut. Coba perlebar rentang waktunya.'
+        });
+      }
+ 
+      rawTranscript = lines.join('\n').slice(0, 45000);
+      trackLanguage = track.languageCode || 'id';
+    }
  
     const modeInstruction =
       mode === 'apa_adanya'
@@ -103,17 +116,17 @@ export default async function handler(req, res) {
 - Lengkapi kutipan ayat Al-Qur'an atau hadits yang dibacakan ustadz dengan teks Arab berharakat lengkap serta keterangan rujukan (Nama Surah & Nomor Ayat, atau Perawi & Nomor Hadits).`;
  
     const prompt = `Kamu adalah penyunting transkrip kajian Islam ilmiah berbahasa Indonesia.
-Ubah transkrip subtitle kajian berikut (lengkap dengan penanda waktu [MM:SS]) menjadi artikel kajian yang terstruktur rapi (memiliki Judul Artikel, Pendahuluan singkat, Subjudul pembahasan, Poin-poin penting, dan Kesimpulan).
+Ubah transkrip kajian berikut menjadi artikel kajian yang terstruktur rapi (memiliki Judul Artikel, Pendahuluan singkat, Subjudul pembahasan, Poin-poin penting, dan Kesimpulan).
  
 ${modeInstruction}
  
 ATURAN VERIFIKASI DALIL & TIMESTAMP (WAJIB):
-- Setiap kali dalam artikel muncul kutipan ayat Al-Qur'an, hadits, atau perkataan ulama yang dibacakan ustadz, sertakan penanda waktu kemunculannya di video dengan format persis: [[MM:SS]] (contoh: [[14:34]]).
+- Setiap kali dalam artikel muncul kutipan ayat Al-Qur'an, hadits, atau perkataan ulama yang dibacakan ustadz, sertakan penanda waktu kemunculannya di video dengan format persis: [[MM:SS]] (contoh: [[14:34]]). Jika teks tidak memiliki penanda menit, perkirakan menit secara wajar atau gunakan [[00:00]].
 - Kembalikan HANYA JSON murni (tanpa blok markdown \`\`\`json) dengan struktur persis berikut:
 {
   "title": "Judul Artikel Kajian",
   "summary": "Ringkasan singkat isi pembahasan 2-3 kalimat",
-  "articleHtml": "<p>Isi artikel lengkap dalam HTML bersih menggunakan tag <h3>, <p>, <ul>, <li>, <strong>, dan untuk teks Arab gunakan <div dir='rtl' class='arabic-box'>...</div> serta sisipkan tombol/penanda waktu [[MM:SS]] tepat di sebelah keterangan dalil</p>",
+  "articleHtml": "<p>Isi artikel lengkap dalam HTML bersih menggunakan tag <h3>, <p>, <ul>, <li>, <strong>, dan untuk teks Arab gunakan <div dir='rtl' class='arabic-box'>...</div> serta sisipkan penanda waktu [[MM:SS]] tepat di sebelah keterangan dalil</p>",
   "dalils": [
     {
       "timestamp": "14:34",
@@ -125,7 +138,7 @@ ATURAN VERIFIKASI DALIL & TIMESTAMP (WAJIB):
   ]
 }
  
-TRANSKRIP SUBTITLE:
+TRANSKRIP:
 ${rawTranscript}`;
  
     const geminiRes = await fetch(
@@ -154,8 +167,8 @@ ${rawTranscript}`;
     const parsed = JSON.parse(rawText);
  
     return res.status(200).json({
-      videoId,
-      trackLanguage: track.languageCode,
+      videoId: videoId || '',
+      trackLanguage,
       ...parsed
     });
   } catch (err) {
