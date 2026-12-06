@@ -342,13 +342,29 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       <div id="transcribeErrorBox" class="hidden mt-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800"></div>
     </div>
  
+    <!-- Arsip Naskah Tersimpan -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <h3 class="text-xs sm:text-sm font-bold text-navydeep">📚 Arsip Naskah &amp; Artikel Tersimpan</h3>
+        <button id="clearArchiveBtn" type="button" class="text-[11px] text-red-600 font-semibold hover:underline">Hapus Arsip</button>
+      </div>
+      <div id="savedDraftsList" class="flex flex-wrap gap-2">
+        <span class="text-xs text-slate-400 italic">Belum ada naskah diarsipkan. Klik "Simpan ke Arsip" pada hasil agar tidak tertimpa.</span>
+      </div>
+    </div>
+ 
     <div id="transcribeResultArea" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <article class="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <span id="articleSourceBadge" class="rounded-full bg-navysoft px-2.5 py-0.5 text-xs font-semibold text-navydeep">Sumber Teks</span>
-          <button id="copyArticleBtn" type="button" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-            📋 Salin untuk WA
-          </button>
+          <div class="flex items-center gap-2">
+            <button id="saveDraftBtn" type="button" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+              💾 Simpan ke Arsip
+            </button>
+            <button id="copyArticleBtn" type="button" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              📋 Salin untuk WA
+            </button>
+          </div>
         </div>
         <h3 id="generatedArticleTitle" class="text-xl sm:text-2xl font-bold text-navydeep mb-2"></h3>
         <p id="generatedArticleSummary" class="text-xs sm:text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-5"></p>
@@ -442,12 +458,14 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
   let isAppendMode = false;
   let currentView = 'search';
   let currentDalilVideoId = '';
+  let lastGeneratedPayload = null;
  
   let watchedVideos = JSON.parse(localStorage.getItem('miftahul_watched_videos') || '[]');
   let favVideos = JSON.parse(localStorage.getItem('miftahul_fav_videos') || '[]');
   let playlists = JSON.parse(localStorage.getItem('miftahul_playlists') || '{"Belajar Tauhid":[], "Fiqih Ibadah":[]}');
   let videoNotes = JSON.parse(localStorage.getItem('miftahul_video_notes') || '{}');
   let searchHistory = JSON.parse(localStorage.getItem('miftahul_search_history') || '["Penjelasan tauhid", "Hukum musik", "Riyadhus Shalihin"]');
+  let savedDrafts = JSON.parse(localStorage.getItem('miftahul_saved_drafts') || '[]');
  
   function saveStorage() {
     localStorage.setItem('miftahul_watched_videos', JSON.stringify(watchedVideos));
@@ -455,6 +473,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     localStorage.setItem('miftahul_playlists', JSON.stringify(playlists));
     localStorage.setItem('miftahul_video_notes', JSON.stringify(videoNotes));
     localStorage.setItem('miftahul_search_history', JSON.stringify(searchHistory));
+    localStorage.setItem('miftahul_saved_drafts', JSON.stringify(savedDrafts));
     favCountBadge.textContent = favVideos.length;
   }
   favCountBadge.textContent = favVideos.length;
@@ -827,6 +846,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     searchSection.classList.add('hidden');
     resultsSection.classList.add('hidden');
     transcribeSection.classList.remove('hidden');
+    renderSavedDrafts();
   }
  
   function updateTabs() {
@@ -896,6 +916,96 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     );
   }
  
+  function displayGeneratedPayload(payload) {
+    if (!payload) return;
+    lastGeneratedPayload = payload;
+    const isKhutbahMode = payload.outputType === 'khutbah';
+    currentDalilVideoId = payload.videoId || '';
+ 
+    $('articleSourceBadge').textContent = (isKhutbahMode ? 'Khutbah Jumat • ' : 'Artikel • ') + 'Sumber: ' + (payload.trackLanguage || 'id');
+    $('generatedArticleTitle').textContent = payload.title || 'Hasil Kajian';
+    $('generatedArticleSummary').textContent = payload.summary || '';
+    $('generatedArticleBody').innerHTML = formatDalilTimestamps(payload.articleHtml || '', isKhutbahMode);
+ 
+    if (currentDalilVideoId) {
+      const startSec = Number(payload.startSeconds || 0);
+      $('dalilYtPlayer').src = 'https://www.youtube.com/embed/' + currentDalilVideoId + '?start=' + startSec;
+      $('activeTimestampLabel').textContent = payload.startLabel || '00:00';
+    } else {
+      $('dalilYtPlayer').src = '';
+      $('activeTimestampLabel').textContent = 'Tanpa Video';
+    }
+ 
+    const dalilContainer = $('dalilCardsContainer');
+    dalilContainer.innerHTML = '';
+    const dalils = Array.isArray(payload.dalils) ? payload.dalils : [];
+ 
+    if (dalils.length === 0) {
+      dalilContainer.innerHTML = '<p class="text-xs text-slate-500">Tidak ada daftar dalil khusus yang terdeteksi.</p>';
+    } else {
+      dalils.forEach((item) => {
+        const sec = typeof item.seconds === 'number' ? item.seconds : parseTsSeconds(item.timestamp);
+        const tsLabel = String(item.timestamp || '00:00').replace(/\s+/g, '');
+        const card = document.createElement('div');
+        card.className = 'rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-navydeep">${escapeHTML(item.reference || 'Rujukan Dalil')}</span>
+            <button type="button" onclick="seekDalilVideo(${sec}, '${tsLabel}')" class="ts-pill">⏱ ${tsLabel}</button>
+          </div>
+          ${item.arabic ? `<div class="arabic-box text-lg py-2 px-3 my-1">${escapeHTML(item.arabic)}</div>` : ''}
+          ${item.note ? `<p class="text-xs text-slate-600">${escapeHTML(item.note)}</p>` : ''}
+        `;
+        dalilContainer.appendChild(card);
+      });
+    }
+ 
+    $('transcribeResultArea').classList.remove('hidden');
+  }
+ 
+  function renderSavedDrafts() {
+    const container = $('savedDraftsList');
+    if (!container) return;
+    if (!Array.isArray(savedDrafts) || savedDrafts.length === 0) {
+      container.innerHTML = '<span class="text-xs text-slate-400 italic">Belum ada naskah diarsipkan. Klik "Simpan ke Arsip" pada hasil agar tidak tertimpa.</span>';
+      return;
+    }
+    container.innerHTML = '';
+    savedDrafts.forEach((draft, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-navydeep hover:bg-navysoft text-left';
+      const labelType = draft.outputType === 'khutbah' ? '🕌 Khutbah' : '📄 Artikel';
+      btn.textContent = `${labelType}: ${draft.title || 'Tanpa Judul'}`;
+      btn.addEventListener('click', () => {
+        displayGeneratedPayload(draft);
+        $('transcribeResultArea').scrollIntoView({ behavior: 'smooth' });
+      });
+      container.appendChild(btn);
+    });
+  }
+ 
+  $('saveDraftBtn').addEventListener('click', () => {
+    if (!lastGeneratedPayload) return;
+    const itemToSave = {
+      ...lastGeneratedPayload,
+      savedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    };
+    savedDrafts = [itemToSave, ...savedDrafts.filter(d => d.title !== itemToSave.title)].slice(0, 8);
+    saveStorage();
+    renderSavedDrafts();
+    alert('Naskah berhasil disimpan ke Arsip.');
+  });
+ 
+  $('clearArchiveBtn').addEventListener('click', () => {
+    if (!savedDrafts.length) return;
+    if (confirm('Hapus semua naskah yang tersimpan di arsip?')) {
+      savedDrafts = [];
+      saveStorage();
+      renderSavedDrafts();
+    }
+  });
+ 
   $('outputTypeSelect').addEventListener('change', () => {
     const isKhutbah = $('outputTypeSelect').value === 'khutbah';
     $('khutbahOptionsBox').classList.toggle('hidden', !isKhutbah);
@@ -911,7 +1021,6 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
   $('transcribeForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const errBox = $('transcribeErrorBox');
-    const resArea = $('transcribeResultArea');
     const subBtn = $('transcribeSubmitBtn');
     const statusTxt = $('transcribeStatusText');
  
@@ -934,7 +1043,6 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     }
  
     const isKhutbahMode = $('outputTypeSelect').value === 'khutbah';
-    currentDalilVideoId = extractedId || '';
     subBtn.disabled = true;
     statusTxt.textContent = isKhutbahMode
       ? 'Sedang menyusun Khutbah Pertama & Kedua dari sumber video, tema, dan khutbah Sunnah...'
@@ -945,7 +1053,7 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          videoId: currentDalilVideoId,
+          videoId: extractedId || '',
           manualTranscript: manualText,
           mode: $('editModeSelect').value,
           outputType: $('outputTypeSelect').value,
@@ -961,45 +1069,19 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || 'Gagal memproses permintaan.');
  
-      $('articleSourceBadge').textContent = 'Sumber: ' + (data.trackLanguage || 'id');
-      $('generatedArticleTitle').textContent = data.title || 'Hasil Kajian';
-      $('generatedArticleSummary').textContent = data.summary || '';
-      $('generatedArticleBody').innerHTML = formatDalilTimestamps(data.articleHtml || '', isKhutbahMode);
+      const startSec = $('timeModeSelect').value === 'range' ? parseTsSeconds($('startTimeInput').value) : 0;
+      const startLabel = $('timeModeSelect').value === 'range' && $('startTimeInput').value ? $('startTimeInput').value : '00:00';
  
-      if (currentDalilVideoId) {
-        const startSec = $('timeModeSelect').value === 'range' ? parseTsSeconds($('startTimeInput').value) : 0;
-        $('dalilYtPlayer').src = 'https://www.youtube.com/embed/' + currentDalilVideoId + '?start=' + startSec;
-        $('activeTimestampLabel').textContent = $('timeModeSelect').value === 'range' && $('startTimeInput').value ? $('startTimeInput').value : '00:00';
-      } else {
-        $('dalilYtPlayer').src = '';
-        $('activeTimestampLabel').textContent = 'Tanpa Video';
-      }
+      const fullPayload = {
+        ...data,
+        videoId: extractedId || '',
+        outputType: $('outputTypeSelect').value,
+        startSeconds: startSec,
+        startLabel
+      };
  
-      const dalilContainer = $('dalilCardsContainer');
-      dalilContainer.innerHTML = '';
-      const dalils = Array.isArray(data.dalils) ? data.dalils : [];
- 
-      if (dalils.length === 0) {
-        dalilContainer.innerHTML = '<p class="text-xs text-slate-500">Tidak ada daftar dalil khusus yang terdeteksi.</p>';
-      } else {
-        dalils.forEach((item) => {
-          const sec = typeof item.seconds === 'number' ? item.seconds : parseTsSeconds(item.timestamp);
-          const tsLabel = String(item.timestamp || '00:00').replace(/\s+/g, '');
-          const card = document.createElement('div');
-          card.className = 'rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5';
-          card.innerHTML = `
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-navydeep">${escapeHTML(item.reference || 'Rujukan Dalil')}</span>
-              <button type="button" onclick="seekDalilVideo(${sec}, '${tsLabel}')" class="ts-pill">⏱ ${tsLabel}</button>
-            </div>
-            ${item.arabic ? `<div class="arabic-box text-lg py-2 px-3 my-1">${escapeHTML(item.arabic)}</div>` : ''}
-            ${item.note ? `<p class="text-xs text-slate-600">${escapeHTML(item.note)}</p>` : ''}
-          `;
-          dalilContainer.appendChild(card);
-        });
-      }
- 
-      resArea.classList.remove('hidden');
+      localStorage.setItem('miftahul_last_generated', JSON.stringify(fullPayload));
+      displayGeneratedPayload(fullPayload);
       statusTxt.textContent = 'Selesai diproses.';
     } catch (err) {
       errBox.textContent = err.message || 'Terjadi kesalahan saat memproses permintaan.';
@@ -1044,6 +1126,14 @@ body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
       alert('Naskah rapi tanpa timestamp sudah disalin untuk WhatsApp.');
     });
   });
+ 
+  // Pulihkan hasil terakhir jika tersedia di localStorage
+  try {
+    const savedLast = JSON.parse(localStorage.getItem('miftahul_last_generated') || 'null');
+    if (savedLast && savedLast.articleHtml) {
+      displayGeneratedPayload(savedLast);
+    }
+  } catch (_) {}
  
   async function searchYouTube() {
     if (currentView !== 'search') return;
